@@ -1,7 +1,7 @@
 {
   "name": "Kuis Cerdas Education",
-  "short_name": "Kuceed",
-  "description": "Bersaing dalam belajat dan meningkatkan kecerdasan.",
+  "short_name": "IQku",
+  "description": "Bersaing dalam belajar dan meningkatkan kecerdasan IQ anda.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#ffffff",
