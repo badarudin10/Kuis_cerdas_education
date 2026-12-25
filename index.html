@@ -1381,6 +1381,45 @@
     const STORAGE_KEY = "kuis_cerdas_islami_akademi_v6";
     const LEADERBOARD_KEY = "kuis_cerdas_islami_leaderboard_v1";
     const CERTS_KEY = "kuis_cerdas_islami_certs_v1";
+    const ADMIN_BANK_KEY = "kuis_cerdas_bank_soal_v1";
+
+    function getQuestionsForTopic(topicObj) {
+      if (!topicObj) return [];
+      try {
+        const saved = JSON.parse(localStorage.getItem(ADMIN_BANK_KEY) || "null");
+        if (Array.isArray(saved)) {
+          const matched = saved
+            .filter((item) => item && item.active !== false && (
+              item.topicId === topicObj.id ||
+              item.topic === topicObj.title ||
+              item.topic === topicObj.id
+            ))
+            .map((item) => ({
+              q: item.question ?? item.q,
+              opts: item.options ?? item.opts,
+              ans: Number(item.answer ?? item.ans),
+              exp: item.explanation ?? item.exp ?? ""
+            }))
+            .filter((item) => item.q && Array.isArray(item.opts) && item.opts.length >= 2 && !Number.isNaN(item.ans));
+          if (matched.length) return matched;
+        }
+      } catch {}
+      return topicObj.questions || [];
+    }
+
+    function getStageQuestions(stageKey, themeId = "ALL") {
+      const stage = CURRICULUM_DATA[stageKey];
+      if (!stage) return [];
+      const themes = themeId === "ALL"
+        ? stage.themes
+        : stage.themes.filter((t) => t.id === themeId);
+      return themes.flatMap((t) => getQuestionsForTopic(t).map((item) => ({
+        ...item,
+        themeId: t.id,
+        themeTitle: t.title,
+        stageKey
+      })));
+    }
 
     let userProfile = null;
     let selectedThemeId = "ALL";
@@ -1423,6 +1462,37 @@
           }
         ]
       };
+
+      const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: "application/manifest+json" });
+      const manifestUrl = URL.createObjectURL(manifestBlob);
+      const link = document.createElement("link");
+      link.rel = "manifest";
+      link.href = manifestUrl;
+      document.head.appendChild(link);
+
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const btn = document.getElementById("btn-install-pwa");
+        if (btn) {
+          btn.classList.remove("hidden");
+          btn.classList.add("flex");
+        }
+      });
+
+      if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+    }
+
+    function triggerInstallPWA() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt.userChoice.then(() => {
+        deferredInstallPrompt = null;
+        document.getElementById("btn-install-pwa").classList.add("hidden");
+      });
+    }
 
       const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: "application/manifest+json" });
       const manifestUrl = URL.createObjectURL(manifestBlob);
