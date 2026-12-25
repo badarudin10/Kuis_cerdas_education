@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bank Soal Dinamis & Panel Admin — Kuis Cerdas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <!-- Auth Gate -->
+  <div id="authModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4">
+    <div class="w-full max-w-sm rounded-2xl border border-emerald-500/30 bg-slate-900 p-6 shadow-2xl">
+      <div class="mb-4">
+        <span class="inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">Panel Admin</span>
+        <h1 class="mt-2 text-xl font-bold">Masuk Bank Soal Dinamis</h1>
+        <p class="mt-1 text-xs text-slate-400">PIN default: <code class="text-emerald-300">1234</code> (bisa diganti di pengaturan).</p>
+      </div>
+      <form id="authForm" class="space-y-3">
+        <input id="pinInput" type="password" inputmode="numeric" placeholder="Masukkan PIN Admin"
+          class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400" required />
+        <p id="authError" class="hidden text-xs text-rose-400">PIN salah. Coba lagi.</p>
+        <button type="submit" class="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold hover:bg-emerald-500">
+          Buka Panel Admin
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="appShell" class="hidden mx-auto max-w-7xl px-4 py-6 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+      <div>
+        <h1 class="text-2xl font-bold text-white">Bank Soal Dinamis &amp; Panel Admin</h1>
+        <p class="text-sm text-slate-400">Kelola soal, tema, kunci jawaban, dan ekspor JSON untuk aplikasi kuis.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button id="btnExportJson" class="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500">Export JSON</button>
+        <button id="btnExportCsv" class="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold hover:bg-slate-700">Export CSV</button>
+        <label class="cursor-pointer rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold hover:bg-slate-700">
+          Import JSON
+          <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btnResetDefault" class="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20">Reset Default</button>
+        <button id="btnLock" class="rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800">Kunci</button>
+      </div>
+    </header>
+
+    <!-- Stats -->
+    <section class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+        <p class="text-xs text-slate-400">Total Soal</p>
+        <p id="statTotal" class="mt-1 text-2xl font-bold">0</p>
+      </div>
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+        <p class="text-xs text-slate-400">Soal Aktif</p>
+        <p id="statActive" class="mt-1 text-2xl font-bold text-emerald-400">0</p>
+      </div>
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+        <p class="text-xs text-slate-400">Tema / Kategori</p>
+        <p id="statTopics" class="mt-1 text-2xl font-bold text-sky-400">0</p>
+      </div>
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+        <p class="text-xs text-slate-400">Tingkat Sulit</p>
+        <p id="statHard" class="mt-1 text-2xl font-bold text-amber-400">0</p>
+      </div>
+    </section>
+
+    <div class="grid gap-6 lg:grid-cols-12">
+      <!-- Form Editor -->
+      <section class="lg:col-span-5 rounded-2xl border border-slate-800 bg-slate-900 p-5 h-fit">
+        <div class="flex items-center justify-between mb-4">
+          <h2 id="formTitle" class="text-lg font-bold">Tambah Soal Baru</h2>
+          <button id="btnCancelEdit" type="button" class="hidden text-xs text-amber-300 hover:underline">Batal Edit</button>
+        </div>
+        <form id="questionForm" class="space-y-3">
+          <input type="hidden" id="qId" />
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Tema / Kategori</label>
+              <input id="qTopic" type="text" placeholder="Contoh: Fiqih / Logika" required
+                class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-emerald-400" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Kesulitan</label>
+              <select id="qLevel" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-emerald-400">
+                <option value="Mudah">Mudah</option>
+                <option value="Sedang">Sedang</option>
+                <option value="Sulit">Sulit</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Pertanyaan</label>
+            <textarea id="qText" rows="3" required placeholder="Tulis pertanyaan kuis..."
+              class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-emerald-400"></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="opt0" type="text" placeholder="Pilihan A" required class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+            <input id="opt1" type="text" placeholder="Pilihan B" required class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+            <input id="opt2" type="text" placeholder="Pilihan C" required class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+            <input id="opt3" type="text" placeholder="Pilihan D" required class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Kunci Jawaban</label>
+              <select id="qAnswer" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm">
+                <option value="0">Pilihan A</option>
+                <option value="1">Pilihan B</option>
+                <option value="2">Pilihan C</option>
+                <option value="3">Pilihan D</option>
+              </select>
+            </div>
+            <div class="flex items-end pb-1">
+              <label class="flex items-center gap-2 text-sm cursor-pointer">
+                <input id="qActive" type="checkbox" checked class="h-4 w-4 accent-emerald-500" />
+                Aktifkan soal
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Pembahasan (Opsional)</label>
+            <input id="qExplain" type="text" placeholder="Penjelasan singkat jawaban..."
+              class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+          </div>
+
+          <button type="submit" class="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold hover:bg-emerald-500">
+            Simpan ke Bank Soal
+          </button>
+        </form>
+
+        <!-- PIN Settings -->
+        <div class="mt-6 border-t border-slate-800 pt-4">
+          <p class="text-xs font-semibold text-slate-300 mb-2">Ganti PIN Admin</p>
+          <div class="flex gap-2">
+            <input id="newPinInput" type="password" inputmode="numeric" placeholder="PIN baru (min. 4 digit)"
+              class="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs" />
+            <button id="btnSavePin" type="button" class="rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold hover:bg-slate-700">Simpan PIN</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bank Soal List -->
+      <section class="lg:col-span-7 space-y-4">
+        <div class="flex flex-wrap gap-2.5 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <input id="searchInput" type="search" placeholder="Cari soal atau pembahasan..."
+            class="flex-1 min-w-[180px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
+          <select id="filterTopic" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm">
+            <option value="ALL">Semua Tema</option>
+          </select>
+          <select id="filterLevel" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm">
+            <option value="ALL">Semua Level</option>
+            <option value="Mudah">Mudah</option>
+            <option value="Sedang">Sedang</option>
+            <option value="Sulit">Sulit</option>
+          </select>
+        </div>
+
+        <div id="questionList" class="space-y-3"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "kuis_cerdas_bank_soal_v1";
+    const PIN_KEY = "kuis_cerdas_admin_pin_v1";
+
+    const DEFAULT_QUESTIONS = [
+      {
+        id: "q-1",
+        topic: "Islami",
+        level: "Mudah",
+        question: "Rukun Islam yang keberapa syahadat?",
+        options: ["Pertama", "Kedua", "Ketiga", "Keempat"],
+        answer: 0,
+        explanation: "Syahadat adalah rukun Islam yang pertama.",
+        active: true
+      },
+      {
+        id: "q-2",
+        topic: "Logika IQ",
+        level: "Sedang",
+        question: "Angka berikutnya dari deret 2, 6, 12, 20, 30 adalah...",
+        options: ["36", "40", "42", "48"],
+        answer: 2,
+        explanation: "Selisihnya +4, +6, +8, +10, maka berikutnya +12 (30 + 12 = 42).",
+        active: true
+      }
+    ];
+
+    const getPin = () => localStorage.getItem(PIN_KEY) || "1234";
+    const loadQuestions = () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_QUESTIONS));
+          return [...DEFAULT_QUESTIONS];
+        }
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [...DEFAULT_QUESTIONS];
+      } catch {
+        return [...DEFAULT_QUESTIONS];
+      }
+    };
+
+    let questions = loadQuestions();
+    const saveQuestions = () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(questions));
+      renderAll();
+    };
+
+    // Auth
+    const authModal = document.getElementById("authModal");
+    const appShell = document.getElementById("appShell");
+    const authForm = document.getElementById("authForm");
+    const authError = document.getElementById("authError");
+
+    authForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pin = document.getElementById("pinInput").value.trim();
+      if (pin === getPin()) {
+        authError.classList.add("hidden");
+        authModal.classList.add("hidden");
+        appShell.classList.remove("hidden");
+        document.getElementById("pinInput").value = "";
+        renderAll();
+      } else {
+        authError.classList.remove("hidden");
+      }
+    });
+
+    document.getElementById("btnLock").addEventListener("click", () => {
+      appShell.classList.add("hidden");
+      authModal.classList.remove("hidden");
+    });
+
+    document.getElementById("btnSavePin").addEventListener("click", () => {
+      const val = document.getElementById("newPinInput").value.trim();
+      if (val.length < 4) return alert("PIN minimal 4 karakter.");
+      localStorage.setItem(PIN_KEY, val);
+      document.getElementById("newPinInput").value = "";
+      alert("PIN admin berhasil diperbarui.");
+    });
+
+    // Form CRUD
+    const form = document.getElementById("questionForm");
+    const resetForm = () => {
+      form.reset();
+      document.getElementById("qId").value = "";
+      document.getElementById("qActive").checked = true;
+      document.getElementById("formTitle").textContent = "Tambah Soal Baru";
+      document.getElementById("btnCancelEdit").classList.add("hidden");
+    };
+    document.getElementById("btnCancelEdit").addEventListener("click", resetForm);
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = document.getElementById("qId").value || `q-${Date.now()}`;
+      const item = {
+        id,
+        topic: document.getElementById("qTopic").value.trim(),
+        level: document.getElementById("qLevel").value,
+        question: document.getElementById("qText").value.trim(),
+        options: [
+          document.getElementById("opt0").value.trim(),
+          document.getElementById("opt1").value.trim(),
+          document.getElementById("opt2").value.trim(),
+          document.getElementById("opt3").value.trim()
+        ],
+        answer: Number(document.getElementById("qAnswer").value),
+        explanation: document.getElementById("qExplain").value.trim(),
+        active: document.getElementById("qActive").checked
+      };
+
+      const idx = questions.findIndex((q) => q.id === id);
+      if (idx >= 0) questions[idx] = item;
+      else questions.unshift(item);
+
+      saveQuestions();
+      resetForm();
+    });
+
+    window.editQuestion = (id) => {
+      const q = questions.find((item) => item.id === id);
+      if (!q) return;
+      document.getElementById("qId").value = q.id;
+      document.getElementById("qTopic").value = q.topic;
+      document.getElementById("qLevel").value = q.level;
+      document.getElementById("qText").value = q.question;
+      q.options.forEach((opt, i) => { document.getElementById(`opt${i}`).value = opt; });
+      document.getElementById("qAnswer").value = String(q.answer);
+      document.getElementById("qExplain").value = q.explanation || "";
+      document.getElementById("qActive").checked = Boolean(q.active);
+      document.getElementById("formTitle").textContent = "Edit Soal";
+      document.getElementById("btnCancelEdit").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    window.toggleActive = (id) => {
+      questions = questions.map((q) => q.id === id ? { ...q, active: !q.active } : q);
+      saveQuestions();
+    };
+
+    window.deleteQuestion = (id) => {
+      if (!confirm("Hapus soal ini?")) return;
+      questions = questions.filter((q) => q.id !== id);
+      saveQuestions();
+    };
+
+    // Filters & Render
+    const searchInput = document.getElementById("searchInput");
+    const filterTopic = document.getElementById("filterTopic");
+    const filterLevel = document.getElementById("filterLevel");
+    [searchInput, filterTopic, filterLevel].forEach((el) => el.addEventListener("input", renderList));
+
+    function renderStats() {
+      const topics = new Set(questions.map((q) => q.topic));
+      document.getElementById("statTotal").textContent = questions.length;
+      document.getElementById("statActive").textContent = questions.filter((q) => q.active).length;
+      document.getElementById("statTopics").textContent = topics.size;
+      document.getElementById("statHard").textContent = questions.filter((q) => q.level === "Sulit").length;
+
+      const currentTopic = filterTopic.value;
+      filterTopic.innerHTML = `<option value="ALL">Semua Tema</option>` +
+        [...topics].sort().map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
+      if ([...topics].includes(currentTopic)) filterTopic.value = currentTopic;
+    }
+
+    function renderList() {
+      const kw = searchInput.value.trim().toLowerCase();
+      const topic = filterTopic.value;
+      const level = filterLevel.value;
+
+      const filtered = questions.filter((q) => {
+        const matchTopic = topic === "ALL" || q.topic === topic;
+        const matchLevel = level === "ALL" || q.level === level;
+        const matchKw = !kw ||
+          q.question.toLowerCase().includes(kw) ||
+          (q.explanation || "").toLowerCase().includes(kw) ||
+          q.options.some((o) => o.toLowerCase().includes(kw));
+        return matchTopic && matchLevel && matchKw;
+      });
+
+      const list = document.getElementById("questionList");
+      if (!filtered.length) {
+        list.innerHTML = `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">Tidak ada soal yang cocok.</div>`;
+        return;
+      }
+
+      const labels = ["A", "B", "C", "D"];
+      list.innerHTML = filtered.map((q) => `
+        <article class="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3 ${q.active ? "" : "opacity-60"}">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-300">${escapeHtml(q.topic)}</span>
+              <span class="rounded-full bg-slate-800 px-2.5 py-0.5 text-slate-300">${escapeHtml(q.level)}</span>
+              <span class="rounded-full px-2.5 py-0.5 ${q.active ? "bg-sky-500/15 text-sky-300" : "bg-rose-500/15 text-rose-300"}">
+                ${q.active ? "Aktif" : "Nonaktif"}
+              </span>
+            </div>
+            <div class="flex gap-1.5 text-xs">
+              <button onclick="editQuestion('${q.id}')" class="rounded-lg bg-slate-800 px-2.5 py-1 hover:bg-slate-700">Edit</button>
+              <button onclick="toggleActive('${q.id}')" class="rounded-lg bg-slate-800 px-2.5 py-1 hover:bg-slate-700">${q.active ? "Nonaktifkan" : "Aktifkan"}</button>
+              <button onclick="deleteQuestion('${q.id}')" class="rounded-lg bg-rose-500/15 px-2.5 py-1 text-rose-300 hover:bg-rose-500/25">Hapus</button>
+            </div>
+          </div>
+          <p class="font-semibold text-white">${escapeHtml(q.question)}</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+            ${q.options.map((opt, i) => `
+              <div class="rounded-lg border px-2.5 py-1.5 ${i === q.answer ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-200 font-semibold" : "border-slate-800 bg-slate-950 text-slate-300"}">
+                ${labels[i]}. ${escapeHtml(opt)}
+              </div>
+            `).join("")}
+          </div>
+          ${q.explanation ? `<p class="text-xs text-slate-400">Pembahasan: ${escapeHtml(q.explanation)}</p>` : ""}
+        </article>
+      `).join("");
+    }
+
+    function renderAll() {
+      renderStats();
+      renderList();
+    }
+
+    function escapeHtml(str = "") {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    // Export / Import / Reset
+    const downloadFile = (content, filename, mime) => {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    document.getElementById("btnExportJson").addEventListener("click", () => {
+      downloadFile(JSON.stringify(questions, null, 2), "bank-soal-kuis-cerdas.json", "application/json");
+    });
+
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      const header = ["id", "topic", "level", "question", "optA", "optB", "optC", "optD", "answer", "explanation", "active"];
+      const rows = questions.map((q) => [
+        q.id, q.topic, q.level, q.question, ...(q.options || []), q.answer, q.explanation || "", q.active
+      ].map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","));
+      downloadFile([header.join(","), ...rows].join("\n"), "bank-soal-kuis-cerdas.csv", "text/csv;charset=utf-8;");
+    });
+
+    document.getElementById("importJsonInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (!Array.isArray(data)) throw new Error("Format harus array JSON.");
+        questions = data;
+        saveQuestions();
+        alert(`Berhasil mengimpor ${data.length} soal.`);
+      } catch (err) {
+        alert("Gagal import JSON: " + err.message);
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    document.getElementById("btnResetDefault").addEventListener("click", () => {
+      if (!confirm("Kembalikan bank soal ke data awal?")) return;
+      questions = [...DEFAULT_QUESTIONS];
+      saveQuestions();
+    });
+  </script>
+</body>
+</html>
