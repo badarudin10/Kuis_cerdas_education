@@ -2594,6 +2594,30 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js");
   }
+
+        // =========================================================================
+    // 4. AUTO-PATCH PEMANGGILAN KUIS KE BANK SOAL DINAMIS (LOCALSTORAGE)
+    // =========================================================================
+    (function patchQuizWithDynamicBank() {
+      // Sinkronkan juga isi CURRICULUM_DATA di memori agar dashboard/hitung jumlah soal ikut terupdate
+      STAGE_KEYS_ORDER.forEach((sKey) => {
+        const stage = CURRICULUM_DATA[sKey];
+        if (!stage || !Array.isArray(stage.themes)) return;
+        stage.themes.forEach((t) => {
+          const dynamicQs = getQuestionsForTopic(t);
+          if (Array.isArray(dynamicQs) && dynamicQs.length) {
+            t._baseQuestions = t._baseQuestions || t.questions;
+            t.questions = dynamicQs;
+          }
+        });
+      });
+
+      // Helper global jika ada bagian lain yang ingin memanggilnya
+      window.getQuestionForTopic = getQuestionsForTopic;
+      window.getQuestionsForTopic = getQuestionsForTopic;
+      window.getStageQuestions = getStageQuestions;
+    })();
+
 </script>
 
 </body>
