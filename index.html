@@ -178,49 +178,60 @@
     ::-webkit-scrollbar-thumb { background: rgba(16, 185, 129, 0.35); border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(16, 185, 129, 0.6); }
 
-        @media print {
+            @media print {
       @page {
         size: A4 landscape;
-        margin: 8mm;
+        margin: 0;
       }
 
       html, body {
-        width: 100% !important;
-        height: auto !important;
+        width: 297mm !important;
+        height: 210mm !important;
         margin: 0 !important;
         padding: 0 !important;
-        overflow: visible !important;
+        overflow: hidden !important;
+        background: #ffffff !important;
       }
 
-      body * {
-        visibility: hidden !important;
+      /* Sembunyikan semua anak langsung body kecuali #certificate-area (atau modal pembungkusnya) */
+      body > *:not(#certificate-area):not(:has(#certificate-area)) {
+        display: none !important;
       }
 
+      /* Jika #certificate-area ada di dalam modal/wrapper, buka batas tinggi & scroll wrapper-nya */
+      body *:has(#certificate-area),
       #certificate-area,
       #certificate-area * {
         visibility: visible !important;
+        overflow: visible !important;
+        max-height: none !important;
+      }
+
+      .no-print,
+      .modal-backdrop,
+      header,
+      nav,
+      footer {
+        display: none !important;
       }
 
       #certificate-area {
-        position: static !important;
-        width: 100% !important;
-        min-height: 185mm !important;
-        height: auto !important;
-        max-height: none !important;
+        display: block !important;
+        position: fixed !important;
+        inset: 0 !important;
+        width: 297mm !important;
+        height: 210mm !important;
+        min-height: 210mm !important;
+        max-width: 297mm !important;
         margin: 0 !important;
-        padding: 12mm !important;
-        border-radius: 0 !important;
-        box-shadow: none !important;
+        padding: 10mm !important;
         transform: none !important;
-        overflow: visible !important;
+        box-sizing: border-box !important;
+        page-break-before: avoid !important;
+        page-break-after: avoid !important;
         break-inside: avoid !important;
-        page-break-inside: avoid !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
-      }
-
-      .no-print {
-        display: none !important;
       }
     }
 
