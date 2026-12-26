@@ -17,7 +17,7 @@
   <!-- Google Fonts: Plus Jakarta Sans, Cinzel, Playfair Display -->
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- >>> SDK SUPABASE (JANGAN DIHAPUS) <<< -->
-  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 
   <style>
 
@@ -951,7 +951,7 @@
     // =========================================================================
     const SUPABASE_CONFIG = {
       url: "https://pjzlgyqsdhndibduwulx.supabase.co",     // Tempel Project URL dari Supabase di sini (contoh: "https://xyzcompany.supabase.co")
-      anonKey: "sb_publishable_6j4eZwHChyANUs3o_NDmNA_j81nzDNS"  // Tempel anon / public key dari Supabase di sini
+      anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBqemxneXFzZGhuZGliZHV3dWx4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODg3ODUsImV4cCI6MjExMzg2NDc4NX0.ir-Nj1DkaCNHLXc3F2QiL8XQqaGk1tmNdiQu8BnswMU"  // Tempel anon / public key dari Supabase di sini
     };
 
     window.supabaseClient = (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey)
