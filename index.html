@@ -949,14 +949,34 @@
     // >>> TEMPEL_SUPABASE_DI_SINI <<<
     // CARA MENCARI: Tekan Ctrl+F lalu ketik "TEMPEL_SUPABASE_DI_SINI"
     // =========================================================================
-    const SUPABASE_CONFIG = {
-      url: "https://pjzlgyqsdhndibduwulx.supabase.co",     // Tempel Project URL dari Supabase di sini (contoh: "https://xyzcompany.supabase.co")
-      anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBqemxneXFzZGhuZGliZHV3dWx4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODg3ODUsImV4cCI6MjExMzg2NDc4NX0.ir-Nj1DkaCNHLXc3F2QiL8XQqaGk1tmNdiQu8BnswMU"  // Tempel anon / public key dari Supabase di sini
-    };
+    const SB_URL = "https://pjzlgyqsdhndibduwulx.supabase.co";
+const SB_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBqemxneXFzZGhuZGliZHV3dWx4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODg3ODUsImV4cCI6MjExMzg2NDc4NX0.ir-Nj1DkaCNHLXc3F2QiL8XQqaGk1tmNdiQu8BnswMU";
 
-    window.supabaseClient = (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey)
-      ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey)
-      : null;
+async function sbRooms(queryOrPath, method = "GET", body = null) {
+  const res = await fetch(`${SB_URL}/rest/v1/battle_rooms${queryOrPath}`, {
+    method,
+    headers: {
+      apikey: SB_ANON_KEY,
+      Authorization: `Bearer ${SB_ANON_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation"
+    },
+    body: body ? JSON.stringify(body) : null
+  });
+
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+
+  if (!res.ok) {
+    throw new Error(`Supabase ${res.status}: ${text}`);
+  }
+  return data;
+}
     // <<< AKHIR TEMPEL_SUPABASE_DI_SINI <<<
 
     // =========================================================================
@@ -1832,33 +1852,95 @@
     }
 
     // =========================================================================
-    // 6. LIVE BATTLE REAL-TIME ROOM (BROADCASTCHANNEL API)
+    // 6. LIVE BATTLE REAL-TIME ROOM (SUPABASE REST + BROADCASTCHANNEL)
     // =========================================================================
-    function openLiveBattleModal() {
-      const stage = getStageData(userProfile.age);
-      const sel = document.getElementById("live-theme-select");
-      sel.innerHTML = `<option value="ALL">Semua Tema (${stage.themes.length} Kategori)</option>`;
-      stage.themes.forEach(t => {
-        sel.innerHTML += `<option value="${t.id}">${t.title}</option>`;
-      });
-      if (!document.getElementById("live-room-input").value) {
-        generateRandomLiveRoom();
+    let livePollTimer = null;
+    let liveRole = "host"; // "host" | "guest"
+
+    function stopLiveBattleSync() {
+      if (livePollTimer) {
+        clearInterval(livePollTimer);
+        livePollTimer = null;
       }
-      document.getElementById("live-battle-modal").classList.remove("hidden");
+      if (liveChannel) {
+        liveChannel.close();
+        liveChannel = null;
+      }
     }
 
-    function closeLiveBattleModal() {
-      document.getElementById("live-battle-modal").classList.add("hidden");
+    function applyOpponentUi(name, score) {
+      if (!currentSession || currentSession.mode !== "battle_live") return;
+      currentSession.opponentName = name || "Menunggu Lawan...";
+      currentSession.opponentScore = Number(score || 0);
+      document.getElementById("opponent-name-label").textContent = currentSession.opponentName;
+      document.getElementById("opponent-score-label").textContent = `${currentSession.opponentScore} Poin`;
     }
 
-    function generateRandomLiveRoom() {
-      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-      let code = "";
-      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
-      document.getElementById("live-room-input").value = code;
+    async function syncLiveBattleScoreToSupabase(score, finished = false) {
+      if (!currentSession || currentSession.mode !== "battle_live") return;
+      const roomCode = currentSession.roomCode;
+      const myName = userProfile.name || "Pemain";
+
+      const payload = liveRole === "host"
+        ? {
+            host_name: myName,
+            host_score: score,
+            status: finished ? "finished" : "playing",
+            updated_at: new Date().toISOString()
+          }
+        : {
+            guest_name: myName,
+            guest_score: score,
+            status: finished ? "finished" : "playing",
+            updated_at: new Date().toISOString()
+          };
+
+      try {
+        await sbRooms(`?room_code=eq.${encodeURIComponent(roomCode)}`, "PATCH", payload);
+      } catch (err) {
+        console.warn("Gagal sync skor ke Supabase:", err);
+      }
+
+      if (liveChannel) {
+        liveChannel.postMessage({
+          sender: myName,
+          score,
+          type: finished ? "finish" : "score"
+        });
+      }
     }
 
-    function joinLiveBattleRoom() {
+    function startSupabaseBattlePolling(roomCode) {
+      if (livePollTimer) clearInterval(livePollTimer);
+      livePollTimer = setInterval(async () => {
+        if (!currentSession || currentSession.mode !== "battle_live" || currentSession.roomCode !== roomCode) {
+          clearInterval(livePollTimer);
+          livePollTimer = null;
+          return;
+        }
+        try {
+          const rows = await sbRooms(
+            `?room_code=eq.${encodeURIComponent(roomCode)}&select=*&limit=1`
+          );
+          const room = rows && rows[0];
+          if (!room) return;
+
+          if (liveRole === "host") {
+            if (room.guest_name) {
+              applyOpponentUi(room.guest_name, room.guest_score);
+            }
+          } else {
+            if (room.host_name) {
+              applyOpponentUi(room.host_name, room.host_score);
+            }
+          }
+        } catch (err) {
+          console.warn("Polling battle_rooms gagal:", err);
+        }
+      }, 1500);
+    }
+
+    async function joinLiveBattleRoom() {
       const roomCode = document.getElementById("live-room-input").value.trim().toUpperCase();
       const themeId = document.getElementById("live-theme-select").value;
       if (roomCode.length < 3) {
@@ -1866,10 +1948,7 @@
         return;
       }
 
-      if (liveChannel) {
-        liveChannel.close();
-        liveChannel = null;
-      }
+      stopLiveBattleSync();
 
       let seed = 0;
       for (let i = 0; i < roomCode.length; i++) seed += roomCode.charCodeAt(i) * (i + 17);
@@ -1881,14 +1960,76 @@
         ? `Semua Tema (${CURRICULUM_DATA[stageKey].shortLabel})`
         : (CURRICULUM_DATA[stageKey].themes.find(t => t.id === themeId)?.title || "Tema Kuis");
 
+      const myName = userProfile.name || "Pemain";
+      let initialOpponentName = "Menunggu Lawan...";
+      let initialOpponentScore = 0;
+      liveRole = "host";
+
+      // 1. Cek / buat room di Supabase REST
+      try {
+        const existing = await sbRooms(
+          `?room_code=eq.${encodeURIComponent(roomCode)}&select=*&limit=1`
+        );
+
+        if (existing && existing.length > 0) {
+          const room = existing[0];
+          if (room.host_name && room.host_name !== myName && !room.guest_name) {
+            liveRole = "guest";
+            initialOpponentName = room.host_name;
+            initialOpponentScore = Number(room.host_score || 0);
+            await sbRooms(
+              `?room_code=eq.${encodeURIComponent(roomCode)}`,
+              "PATCH",
+              {
+                guest_name: myName,
+                guest_score: 0,
+                status: "playing",
+                updated_at: new Date().toISOString()
+              }
+            );
+          } else if (room.host_name === myName) {
+            liveRole = "host";
+            initialOpponentName = room.guest_name || "Menunggu Lawan...";
+            initialOpponentScore = Number(room.guest_score || 0);
+          } else {
+            liveRole = "guest";
+            initialOpponentName = room.host_name || "Lawan";
+            initialOpponentScore = Number(room.host_score || 0);
+            await sbRooms(
+              `?room_code=eq.${encodeURIComponent(roomCode)}`,
+              "PATCH",
+              {
+                guest_name: myName,
+                updated_at: new Date().toISOString()
+              }
+            );
+          }
+        } else {
+          liveRole = "host";
+          await sbRooms("", "POST", {
+            room_code: roomCode,
+            host_name: myName,
+            host_score: 0,
+            guest_name: null,
+            guest_score: 0,
+            status: "waiting",
+            updated_at: new Date().toISOString()
+          });
+        }
+      } catch (err) {
+        console.error("Gagal koneksi room Supabase:", err);
+        showToast("Room lokal aktif (cek koneksi Supabase).", "error");
+      }
+
       currentSession = {
         mode: "battle_live",
         roomCode,
+        role: liveRole,
         level,
         themeId,
         themeLabel,
-        opponentName: "Menunggu Lawan...",
-        opponentScore: 0,
+        opponentName: initialOpponentName,
+        opponentScore: initialOpponentScore,
         questions: sharedQuestions,
         index: 0,
         score: 0,
@@ -1896,31 +2037,30 @@
         answered: false
       };
 
+      // 2. Fallback instan antar tab di browser yang sama
       if ("BroadcastChannel" in window) {
         liveChannel = new BroadcastChannel(`kci_live_${roomCode}`);
         liveChannel.onmessage = (event) => {
           const data = event.data;
-          if (!data || data.sender === userProfile.name) return;
-          if (currentSession && currentSession.mode === "battle_live") {
-            currentSession.opponentName = data.sender;
-            currentSession.opponentScore = data.score;
-            document.getElementById("opponent-name-label").textContent = data.sender;
-            document.getElementById("opponent-score-label").textContent = `${data.score} Poin`;
-          }
+          if (!data || data.sender === myName) return;
+          applyOpponentUi(data.sender, data.score);
         };
-        liveChannel.postMessage({ sender: userProfile.name, score: 0, type: "join" });
+        liveChannel.postMessage({ sender: myName, score: 0, type: "join" });
       }
+
+      // 3. Mulai polling lintas perangkat
+      startSupabaseBattlePolling(roomCode);
 
       closeLiveBattleModal();
       document.getElementById("battle-opponent-box").classList.remove("hidden");
       document.getElementById("opponent-name-label").textContent = currentSession.opponentName;
-      document.getElementById("opponent-score-label").textContent = "0 Poin";
+      document.getElementById("opponent-score-label").textContent = `${currentSession.opponentScore} Poin`;
       document.getElementById("live-room-indicator").classList.remove("hidden");
       document.getElementById("live-room-code-text").textContent = roomCode;
       switchScreen("screen-quiz");
       setupQuizControlsForAge();
       renderQuestion();
-      showToast(`Bergabung ke Live Room ${roomCode}! Buka tab lain dengan kode sama untuk duel instan.`);
+      showToast(`Bergabung ke Live Room ${roomCode} (${liveRole.toUpperCase()}).`);
     }
 
     // =========================================================================
@@ -2104,8 +2244,11 @@
       document.getElementById("badge-total-score").textContent = `${userProfile.totalScore.toLocaleString("id-ID")} Poin`;
     }
 
-    function switchScreen(screenId) {
+        function switchScreen(screenId) {
       stopSpeech();
+      if (screenId !== "screen-quiz" && typeof stopLiveBattleSync === "function") {
+        stopLiveBattleSync();
+      }
       ["screen-auth", "screen-dashboard", "screen-quiz", "screen-result", "screen-invited"].forEach(id => {
         document.getElementById(id).classList.add("hidden");
       });
